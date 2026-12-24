@@ -213,6 +213,7 @@ final class MultiDayPolishTests: XCTestCase {
                                                    withVelocity: CGPoint(x: velocity, y: 0),
                                                    targetContentOffset: $0)
             }
+            timeline.scrollViewDidEndDecelerating(scrollView)
             return (target.x - start) / dayWidth
         }
 
@@ -227,6 +228,38 @@ final class MultiDayPolishTests: XCTestCase {
         XCTAssertEqual(daysMoved(draggedTo: 1.4, projectedTo: -1, velocity: -1.5), 0, accuracy: 0.01,
                        "a flick back undoes the drag rather than turning the other way")
         XCTAssertTrue(asked.isEmpty)
+    }
+
+    /// Two quick flicks turn two pages, though the first is still sliding when the second is made.
+    func testAFlickMadeMidSlideBeginsWhereTheLastWasGoing() {
+        let timeline = makeView().timelineView
+        timeline.landingDay = { [calendar] start, reached in
+            calendar.date(byAdding: .day, value: reached > start ? 7 : -7, to: start)!
+        }
+        let start = Double(timeline.index(of: day)) * dayWidth
+
+        /// Drags between days counted from the opening one, and answers the day it comes to rest on.
+        func drag(from: Double, to: Double, down: Double = 0, velocity: Double) -> Double {
+            let scrollView = UIScrollView()
+            scrollView.contentOffset = CGPoint(x: start + from * dayWidth, y: 0)
+            timeline.scrollViewWillBeginDragging(scrollView)
+            scrollView.contentOffset = CGPoint(x: start + to * dayWidth, y: down)
+            var target = scrollView.contentOffset
+            withUnsafeMutablePointer(to: &target) {
+                timeline.scrollViewWillEndDragging(scrollView,
+                                                   withVelocity: CGPoint(x: velocity, y: 0),
+                                                   targetContentOffset: $0)
+            }
+            return (target.x - start) / dayWidth
+        }
+
+        XCTAssertEqual(drag(from: 0, to: 0.4, velocity: 1.5), 7, accuracy: 0.01)
+        XCTAssertEqual(drag(from: 3, to: 3.4, velocity: 1.5), 14, accuracy: 0.01)
+        XCTAssertEqual(drag(from: 9, to: 8.6, velocity: -1.5), 7, accuracy: 0.01, "back from where it was going")
+        XCTAssertEqual(drag(from: 8, to: 8, down: 50, velocity: 0), 7, accuracy: 0.01, "scrolling down lets it arrive")
+
+        timeline.scrollViewDidEndDecelerating(UIScrollView())
+        XCTAssertEqual(drag(from: 2, to: 2.4, velocity: 1.5), 9, accuracy: 0.01, "once at rest, from the day on screen")
     }
 
     // MARK: - Drawing order

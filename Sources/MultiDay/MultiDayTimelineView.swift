@@ -102,6 +102,7 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
     /// Where a sideways flick comes to rest, from the day it began on and the day it would reach,
     /// for a host that turns a page at a time. Left nil, it rests on the day it reaches. A slow
     /// drag still stops on any day, and a flick back the way the finger came undoes the drag.
+    /// One made while the last is still sliding begins on the day that one was going to.
     ///
     /// Asked once per flick, as the finger lifts, so it is also the moment to load that day.
     public var landingDay: ((_ start: Date, _ reached: Date) -> Date)?
@@ -268,6 +269,7 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
             return
         }
         let x = offset(forIndex: index(of: date))
+        slidingTo = nil
         scrollView.setContentOffset(CGPoint(x: x, y: scrollView.contentOffset.y), animated: animated)
         if !animated {
             updateVisibleColumns()
@@ -291,6 +293,9 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
     /// Where the current drag started, and on which day. Read at the end of the drag to tell a
     /// sideways gesture from a downward one, and to put a downward one back where it began.
     private var dragStart: (offset: CGPoint, index: Int)?
+
+    /// The day a flick is sliding to, where `landingDay` chose it.
+    private var slidingTo: Int?
 
     /// The day the reader's gesture began on, held past the end of the drag so the settle can
     /// tell a swipe that actually moved the view from one that came back to where it started.
@@ -341,13 +346,16 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
         guard dayWidth > 0 else { return }
 
         guard isSideways else {
-            targetContentOffset.pointee.x = offset(forIndex: dragStart?.index
+            targetContentOffset.pointee.x = offset(forIndex: slidingTo
+                                                   ?? dragStart?.index
                                                    ?? index(forOffset: scrollView.contentOffset.x))
             dragStart = nil
             return
         }
         let start = dragStart
         dragStart = nil
+        let wasSlidingTo = slidingTo
+        slidingTo = nil
 
         let current = scrollView.contentOffset.x / dayWidth
         var target = (targetContentOffset.pointee.x / dayWidth).rounded()
@@ -358,10 +366,15 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
             target = velocity.x > 0 ? max(target, atLeastOneDay) : min(target, atLeastOneDay)
 
             if let landingDay, let start {
-                let isUndoing = (scrollView.contentOffset.x - start.offset.x) * velocity.x < 0
-                target = Double(isUndoing
-                    ? start.index
-                    : index(of: landingDay(date(at: start.index), date(at: Int(target)))))
+                if wasSlidingTo == nil, (scrollView.contentOffset.x - start.offset.x) * velocity.x < 0 {
+                    target = Double(start.index)
+                } else {
+                    let from = wasSlidingTo ?? start.index
+                    let reached = velocity.x > 0 ? max(Int(target), from + 1) : min(Int(target), from - 1)
+                    let landing = index(of: landingDay(date(at: from), date(at: reached)))
+                    slidingTo = landing
+                    target = Double(landing)
+                }
             }
         }
 
@@ -418,6 +431,7 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
             emitDayTick()
         }
         dayAtGestureStart = nil
+        slidingTo = nil
         delegate?.multiDayTimeline(self, didSettleOn: landed)
     }
 
