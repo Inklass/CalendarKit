@@ -189,6 +189,46 @@ final class MultiDayPolishTests: XCTestCase {
                        "a slow two-day drag has to keep the two days it moved")
     }
 
+    /// A host showing a week turns a week at a time: the flick rests where the host says, and only
+    /// a flick is asked about.
+    func testAFlickLandsWhereTheHostSays() {
+        let view = makeView()
+        let timeline = view.timelineView
+        var asked = [(start: Date, reached: Date)]()
+        timeline.landingDay = { [calendar] start, reached in
+            asked.append((start, reached))
+            return calendar.date(byAdding: .day, value: reached > start ? 7 : -7, to: start)!
+        }
+
+        /// Drags from the opening day and lets go, and answers how many days on it comes to rest.
+        func daysMoved(draggedTo dragged: Double, projectedTo projected: Double, velocity: Double) -> Double {
+            let scrollView = UIScrollView()
+            let start = Double(timeline.index(of: day)) * dayWidth
+            scrollView.contentOffset = CGPoint(x: start, y: 0)
+            timeline.scrollViewWillBeginDragging(scrollView)
+            scrollView.contentOffset.x = start + dragged * dayWidth
+            var target = CGPoint(x: start + projected * dayWidth, y: 0)
+            withUnsafeMutablePointer(to: &target) {
+                timeline.scrollViewWillEndDragging(scrollView,
+                                                   withVelocity: CGPoint(x: velocity, y: 0),
+                                                   targetContentOffset: $0)
+            }
+            return (target.x - start) / dayWidth
+        }
+
+        XCTAssertEqual(daysMoved(draggedTo: 0.4, projectedTo: 2.1, velocity: 1.5), 7, accuracy: 0.01)
+        XCTAssertEqual(asked.last?.start, timeline.date(at: timeline.index(of: day)))
+        XCTAssertEqual(asked.last?.reached, timeline.date(at: timeline.index(of: day) + 2))
+        XCTAssertEqual(daysMoved(draggedTo: -0.4, projectedTo: -2.1, velocity: -1.5), -7, accuracy: 0.01)
+
+        asked = []
+        XCTAssertEqual(daysMoved(draggedTo: 2, projectedTo: 2, velocity: 0), 2, accuracy: 0.01,
+                       "a slow drag stops where it was let go")
+        XCTAssertEqual(daysMoved(draggedTo: 1.4, projectedTo: -1, velocity: -1.5), 0, accuracy: 0.01,
+                       "a flick back undoes the drag rather than turning the other way")
+        XCTAssertTrue(asked.isEmpty)
+    }
+
     // MARK: - Drawing order
 
     /// The weekend's wash is opaque, so drawn over the events it hid every one on a Saturday.

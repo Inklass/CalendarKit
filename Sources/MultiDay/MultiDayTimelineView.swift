@@ -99,6 +99,13 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
         return (0..<numberOfVisibleDays).map { date(at: first + $0) }
     }
 
+    /// Where a sideways flick comes to rest, from the day it began on and the day it would reach,
+    /// for a host that turns a page at a time. Left nil, it rests on the day it reaches. A slow
+    /// drag still stops on any day, and a flick back the way the finger came undoes the drag.
+    ///
+    /// Asked once per flick, as the finger lifts, so it is also the moment to load that day.
+    public var landingDay: ((_ start: Date, _ reached: Date) -> Date)?
+
     public var contentOffset: CGPoint {
         get { scrollView.contentOffset }
         set { scrollView.contentOffset = newValue }
@@ -339,6 +346,7 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
             dragStart = nil
             return
         }
+        let start = dragStart
         dragStart = nil
 
         let current = scrollView.contentOffset.x / dayWidth
@@ -348,6 +356,13 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
             let direction: Double = velocity.x > 0 ? 1 : -1
             let atLeastOneDay = (velocity.x > 0 ? current.rounded(.down) : current.rounded(.up)) + direction
             target = velocity.x > 0 ? max(target, atLeastOneDay) : min(target, atLeastOneDay)
+
+            if let landingDay, let start {
+                let isUndoing = (scrollView.contentOffset.x - start.offset.x) * velocity.x < 0
+                target = Double(isUndoing
+                    ? start.index
+                    : index(of: landingDay(date(at: start.index), date(at: Int(target)))))
+            }
         }
 
         targetContentOffset.pointee.x = offset(forIndex: Int(target))
