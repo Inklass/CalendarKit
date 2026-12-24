@@ -226,7 +226,8 @@ public class MultiDayView: UIView, MultiDayTimelineViewDelegate {
     private func headerWindow() -> HeaderWindow {
         let offsetX = timelineView.contentOffset.x
         let cellCount = numberOfVisibleDays + 2
-        let firstIndex = Int(floor(offsetX / dayWidth))
+        // The scroll view comes to rest on a whole pixel, up to half a point short of its day.
+        let firstIndex = Int(floor((offsetX + 0.5) / dayWidth))
             .clamped(to: 0...max(0, timelineView.numberOfDays - cellCount))
         let fractional = offsetX - Double(firstIndex) * dayWidth
         let dates = (0..<cellCount).map { timelineView.date(at: firstIndex + $0) }

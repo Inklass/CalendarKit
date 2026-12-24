@@ -389,6 +389,17 @@ final class MultiDayPolishTests: XCTestCase {
                        "and it must open the strip once the day is actually on screen")
     }
 
+    /// A scroll view comes to rest on a whole pixel, which can be a hair short of the day it is on.
+    /// Counted from the day that leaves behind the gutter, the strip closed over the last day's events.
+    func testComingToRestAHairShortKeepsTheLastDaysEvents() {
+        let view = makeView(events: [allDay("Year 9 Camp", dayOffset: 3)])
+        view.move(to: at(0, 0, dayOffset: 1))
+        view.timelineView.contentOffset.x -= 0.25
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(view.headerView.allDayRows, 1)
+    }
+
     /// The chips have to fit inside the header they are drawn in, or they are clipped away and
     /// the all-day strip looks like it is colliding with the timetable below it.
     func testEveryChipFitsInsideTheHeader() {
