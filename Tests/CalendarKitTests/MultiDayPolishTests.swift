@@ -256,7 +256,9 @@ final class MultiDayPolishTests: XCTestCase {
         XCTAssertEqual(drag(from: 0, to: 0.4, velocity: 1.5), 7, accuracy: 0.01)
         XCTAssertEqual(drag(from: 3, to: 3.4, velocity: 1.5), 14, accuracy: 0.01)
         XCTAssertEqual(drag(from: 9, to: 8.6, velocity: -1.5), 7, accuracy: 0.01, "back from where it was going")
+        XCTAssertEqual(drag(from: 9, to: 9, velocity: 0), 7, accuracy: 0.01, "caught and let go, it carries on")
         XCTAssertEqual(drag(from: 8, to: 8, down: 50, velocity: 0), 7, accuracy: 0.01, "scrolling down lets it arrive")
+        XCTAssertEqual(drag(from: 8, to: 10, velocity: 0), 10, accuracy: 0.01, "caught and dragged, it stops there")
 
         timeline.scrollViewDidEndDecelerating(UIScrollView())
         XCTAssertEqual(drag(from: 2, to: 2.4, velocity: 1.5), 9, accuracy: 0.01, "once at rest, from the day on screen")

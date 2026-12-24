@@ -376,6 +376,11 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
                     target = Double(landing)
                 }
             }
+        } else if let wasSlidingTo, travelled.x < dayWidth / 2 {
+            // Caught but not dragged anywhere, which is also all that a downward swipe made mid-slide
+            // amounts to: the lock is still on sideways. It carries on.
+            slidingTo = wasSlidingTo
+            target = Double(wasSlidingTo)
         }
 
         targetContentOffset.pointee.x = offset(forIndex: Int(target))
