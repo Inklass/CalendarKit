@@ -239,9 +239,11 @@ public class MultiDayView: UIView, MultiDayTimelineViewDelegate {
             layoutHeaderAndTimeline()
             return
         }
+        // Views ignore touches while they animate unless allowed to, and the strip often opens just as
+        // the next swipe begins.
         UIView.animate(withDuration: allDayStripDuration,
                        delay: 0,
-                       options: [.beginFromCurrentState, .curveEaseInOut]) {
+                       options: [.beginFromCurrentState, .curveEaseInOut, .allowUserInteraction]) {
             self.layoutHeaderAndTimeline()
             self.positionHeader()
         }
