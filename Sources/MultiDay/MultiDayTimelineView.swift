@@ -137,13 +137,14 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
         // Days always read left to right, so the scroll view must not mirror itself in a
         // right-to-left locale.
         scrollView.semanticContentAttribute = .forceLeftToRight
-        addSubview(scrollView)
 
         // The grid is a sibling behind the scroll view rather than part of its content, so it
-        // stays viewport-sized however wide the date range is.
+        // stays viewport-sized however wide the date range is. The scroll view is clear to show
+        // it: in front, the weekend's opaque wash would hide a Saturday's events.
         addSubview(grid)
-
         scrollView.backgroundColor = .clear
+        addSubview(scrollView)
+
         nowLine.onTick = { [weak self] in
             self?.updateNowLine()
             self?.grid.setNeedsDisplay()
@@ -167,7 +168,6 @@ public final class MultiDayTimelineView: UIView, UIScrollViewDelegate {
         style = newStyle
         multiDayStyle = multiDay
         backgroundColor = style.backgroundColor
-        scrollView.backgroundColor = style.backgroundColor
         grid.timelineStyle = style
         grid.style = multiDay
         gutter.timelineStyle = style

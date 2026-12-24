@@ -189,6 +189,35 @@ final class MultiDayPolishTests: XCTestCase {
                        "a slow two-day drag has to keep the two days it moved")
     }
 
+    // MARK: - Drawing order
+
+    /// The weekend's wash is opaque, so drawn over the events it hid every one on a Saturday.
+    func testAWeekendsEventsAreDrawnOverItsWash() throws {
+        let saturday = 2
+        let sport = timed("Saturday sport", dayOffset: saturday, from: 1, to: 3)
+        sport.backgroundColor = .red
+        let view = makeView(events: [sport])
+        view.reloadData()
+        view.timelineView.scroll(toHour24: 0, animated: false)
+        view.layoutIfNeeded()
+
+        let timeline = view.timelineView
+        let middle = CGPoint(x: TimelineStyle().leadingInset + (Double(saturday) + 0.9) * dayWidth,
+                             y: TimelineStyle().verticalInset + 2.5 * TimelineStyle().verticalDiff)
+        XCTAssertEqual(try colour(of: timeline, at: middle), [255, 0, 0])
+    }
+
+    /// The red, green and blue `view` draws at a point.
+    private func colour(of view: UIView, at point: CGPoint) throws -> [UInt8] {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: -point.x, y: -point.y)
+        view.layer.render(in: context)
+        return Array(pixel.prefix(3))
+    }
+
     // MARK: - All-day events
 
     /// They live in the header, outside the timeline, so nothing in the timeline's own tap
