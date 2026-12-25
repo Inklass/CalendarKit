@@ -189,6 +189,110 @@ final class MultiDayPolishTests: XCTestCase {
                        "a slow two-day drag has to keep the two days it moved")
     }
 
+    /// A host showing a week turns a week at a time: the flick rests where the host says, and only
+    /// a flick is asked about.
+    func testAFlickLandsWhereTheHostSays() {
+        let view = makeView()
+        let timeline = view.timelineView
+        var asked = [(start: Date, reached: Date)]()
+        timeline.landingDay = { [calendar] start, reached in
+            asked.append((start, reached))
+            return calendar.date(byAdding: .day, value: reached > start ? 7 : -7, to: start)!
+        }
+
+        /// Drags from the opening day and lets go, and answers how many days on it comes to rest.
+        func daysMoved(draggedTo dragged: Double, projectedTo projected: Double, velocity: Double) -> Double {
+            let scrollView = UIScrollView()
+            let start = Double(timeline.index(of: day)) * dayWidth
+            scrollView.contentOffset = CGPoint(x: start, y: 0)
+            timeline.scrollViewWillBeginDragging(scrollView)
+            scrollView.contentOffset.x = start + dragged * dayWidth
+            var target = CGPoint(x: start + projected * dayWidth, y: 0)
+            withUnsafeMutablePointer(to: &target) {
+                timeline.scrollViewWillEndDragging(scrollView,
+                                                   withVelocity: CGPoint(x: velocity, y: 0),
+                                                   targetContentOffset: $0)
+            }
+            timeline.scrollViewDidEndDecelerating(scrollView)
+            return (target.x - start) / dayWidth
+        }
+
+        XCTAssertEqual(daysMoved(draggedTo: 0.4, projectedTo: 2.1, velocity: 1.5), 7, accuracy: 0.01)
+        XCTAssertEqual(asked.last?.start, timeline.date(at: timeline.index(of: day)))
+        XCTAssertEqual(asked.last?.reached, timeline.date(at: timeline.index(of: day) + 2))
+        XCTAssertEqual(daysMoved(draggedTo: -0.4, projectedTo: -2.1, velocity: -1.5), -7, accuracy: 0.01)
+
+        asked = []
+        XCTAssertEqual(daysMoved(draggedTo: 2, projectedTo: 2, velocity: 0), 2, accuracy: 0.01,
+                       "a slow drag stops where it was let go")
+        XCTAssertEqual(daysMoved(draggedTo: 1.4, projectedTo: -1, velocity: -1.5), 0, accuracy: 0.01,
+                       "a flick back undoes the drag rather than turning the other way")
+        XCTAssertTrue(asked.isEmpty)
+    }
+
+    /// Two quick flicks turn two pages, though the first is still sliding when the second is made.
+    func testAFlickMadeMidSlideBeginsWhereTheLastWasGoing() {
+        let timeline = makeView().timelineView
+        timeline.landingDay = { [calendar] start, reached in
+            calendar.date(byAdding: .day, value: reached > start ? 7 : -7, to: start)!
+        }
+        let start = Double(timeline.index(of: day)) * dayWidth
+
+        /// Drags between days counted from the opening one, and answers the day it comes to rest on.
+        func drag(from: Double, to: Double, down: Double = 0, velocity: Double) -> Double {
+            let scrollView = UIScrollView()
+            scrollView.contentOffset = CGPoint(x: start + from * dayWidth, y: 0)
+            timeline.scrollViewWillBeginDragging(scrollView)
+            scrollView.contentOffset = CGPoint(x: start + to * dayWidth, y: down)
+            var target = scrollView.contentOffset
+            withUnsafeMutablePointer(to: &target) {
+                timeline.scrollViewWillEndDragging(scrollView,
+                                                   withVelocity: CGPoint(x: velocity, y: 0),
+                                                   targetContentOffset: $0)
+            }
+            return (target.x - start) / dayWidth
+        }
+
+        XCTAssertEqual(drag(from: 0, to: 0.4, velocity: 1.5), 7, accuracy: 0.01)
+        XCTAssertEqual(drag(from: 3, to: 3.4, velocity: 1.5), 14, accuracy: 0.01)
+        XCTAssertEqual(drag(from: 9, to: 8.6, velocity: -1.5), 7, accuracy: 0.01, "back from where it was going")
+        XCTAssertEqual(drag(from: 9, to: 9, velocity: 0), 7, accuracy: 0.01, "caught and let go, it carries on")
+        XCTAssertEqual(drag(from: 8, to: 8, down: 50, velocity: 0), 7, accuracy: 0.01, "scrolling down lets it arrive")
+        XCTAssertEqual(drag(from: 8, to: 10, velocity: 0), 10, accuracy: 0.01, "caught and dragged, it stops there")
+
+        timeline.scrollViewDidEndDecelerating(UIScrollView())
+        XCTAssertEqual(drag(from: 2, to: 2.4, velocity: 1.5), 9, accuracy: 0.01, "once at rest, from the day on screen")
+    }
+
+    // MARK: - Drawing order
+
+    /// The weekend's wash is opaque, so drawn over the events it hid every one on a Saturday.
+    func testAWeekendsEventsAreDrawnOverItsWash() throws {
+        let saturday = 2
+        let sport = timed("Saturday sport", dayOffset: saturday, from: 1, to: 3)
+        sport.backgroundColor = .red
+        let view = makeView(events: [sport])
+        view.reloadData()
+        view.timelineView.scroll(toHour24: 0, animated: false)
+        view.layoutIfNeeded()
+
+        let timeline = view.timelineView
+        let middle = CGPoint(x: TimelineStyle().leadingInset + (Double(saturday) + 0.9) * dayWidth,
+                             y: TimelineStyle().verticalInset + 2.5 * TimelineStyle().verticalDiff)
+        XCTAssertEqual(try colour(of: timeline, at: middle), [255, 0, 0])
+    }
+
+    /// The red, green and blue `view` draws at a point.
+    private func colour(of view: UIView, at point: CGPoint) throws -> [UInt8] {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try XCTUnwrap(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.translateBy(x: -point.x, y: -point.y)
+        view.layer.render(in: context)
+        return Array(pixel.prefix(3))
+    }
+
     // MARK: - All-day events
 
     /// They live in the header, outside the timeline, so nothing in the timeline's own tap
@@ -318,6 +422,17 @@ final class MultiDayPolishTests: XCTestCase {
         view.layoutIfNeeded()
         XCTAssertEqual(view.headerView.allDayRows, 1,
                        "and it must open the strip once the day is actually on screen")
+    }
+
+    /// A scroll view comes to rest on a whole pixel, which can be a hair short of the day it is on.
+    /// Counted from the day that leaves behind the gutter, the strip closed over the last day's events.
+    func testComingToRestAHairShortKeepsTheLastDaysEvents() {
+        let view = makeView(events: [allDay("Year 9 Camp", dayOffset: 3)])
+        view.move(to: at(0, 0, dayOffset: 1))
+        view.timelineView.contentOffset.x -= 0.25
+        view.layoutIfNeeded()
+
+        XCTAssertEqual(view.headerView.allDayRows, 1)
     }
 
     /// The chips have to fit inside the header they are drawn in, or they are clipped away and
